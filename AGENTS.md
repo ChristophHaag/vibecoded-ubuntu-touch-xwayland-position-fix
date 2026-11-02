@@ -59,6 +59,45 @@ systemctl --user enable --now xwayland-input-fix.service
 - `xwayland-input-fix.service` — systemd user unit
 - `deploy.sh` — one-shot deployment script
 
+## Fix: OSK never reappears in Firefox after a context menu (lost X focus)
+
+### Symptom
+After a long-press context menu (or other popup menus) in Firefox, the Maliit
+keyboard no longer appears when tapping text fields, in any tab. Switching to
+another app and back fixes it.
+
+### Root cause (verified 2026-10-31)
+- Mir's Xwayland WM sets X11 input focus to **None** ~0.3 s after an
+  override-redirect popup maps/closes, and never gives it back to the Firefox
+  toplevel (seen with `firefox-osk-debug/xfocus-monitor.py monitor`).
+- Firefox gets FocusOut → `nsWindow::OnContainerFocusOutEvent` →
+  `IMContextWrapper::OnBlurWindow` → `gtk_im_context_focus_out` (OSK hidden) and
+  the window is deactivated. With no FocusIn, Firefox never calls
+  `gtk_im_context_focus_in` again.
+- The GTK Maliit IM module (`im-maliit.so`, maliit/inputcontext-gtk) only
+  sends `showInputMethod` from `focus_in`, so the OSK never shows.
+- Manually `XSetInputFocus(firefox_toplevel)` immediately makes the OSK work again.
+
+### Workaround in the daemon (`restore_lost_focus`)
+- On any `UnmapNotify` (popup closed) → check after `FOCUS_RESTORE_DELAY` (0.3 s);
+  also checked on every 5 s fallback poll.
+- If X focus is None/PointerRoot and no override-redirect popup ≥50x50 is
+  mapped, take each mapped toplevel ≥200x200 (topmost first), read
+  `_NET_WM_PID`, and ask Lomiri `com.lomiri.Shell.FocusInfo.isPidFocused(pid)`
+  (qtmir, session bus). Only if Lomiri says that app is focused → `XSetInputFocus`.
+- The FocusInfo guard prevents stealing focus while a native Wayland app is in
+  front (X focus is legitimately None then). Any D-Bus error → no action.
+- Journal shows `Restored lost X focus to 0x... (pid N)` when it fires.
+
+### Diagnostics
+`firefox-osk-debug/xfocus-monitor.py` (copy to phone, run with `DISPLAY=:0`):
+`status` prints current X focus/toplevels/popups; `monitor [interval]` logs
+changes with UTC timestamps. Lomiri focus check:
+`gdbus call --session --dest com.lomiri.Shell.FocusInfo --object-path /com/lomiri/Shell/FocusInfo --method com.lomiri.Shell.FocusInfo.isPidFocused <pid>`
+
+Upstream fix belongs in Mir's Xwayland WM (restore X focus to the focused
+surface after an override-redirect window goes away).
+
 ## Technical Context
 
 - Xwayland: `/usr/bin/Xwayland` version 23.2.6 (launched via `/usr/libexec/Xwayland.lomiri` wrapper)

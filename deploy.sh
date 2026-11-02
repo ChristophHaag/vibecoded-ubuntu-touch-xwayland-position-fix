@@ -18,7 +18,7 @@ ssh "$DEVICE" "mkdir -p ~/.config/systemd/user && \
     ln -sf $REMOTE_DIR/xwayland-input-fix.service ~/.config/systemd/user/ && \
     systemctl --user daemon-reload && \
     systemctl --user enable xwayland-input-fix.service && \
-    systemctl --user start xwayland-input-fix.service"
+    systemctl --user restart xwayland-input-fix.service"
 
 echo "=== Done. Checking status: ==="
 ssh "$DEVICE" "systemctl --user status xwayland-input-fix.service --no-pager"

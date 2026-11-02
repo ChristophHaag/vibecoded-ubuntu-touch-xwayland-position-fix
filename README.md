@@ -4,6 +4,8 @@ Small Ubuntu Touch workaround for broken touch input in Xwayland apps (notably F
 
 It runs a user service that watches X11 windows and moves any window that drifts out of horizontal bounds back to `x=0`, preventing touch coordinates from being clamped to the root edge.
 
+It also restores X11 input focus when Mir drops it to `None` after a popup (e.g. Firefox long-press context menu) closes, which otherwise leaves the onscreen keyboard permanently hidden in Firefox. See `AGENTS.md`.
+
 ## Install
 
 ```bash
